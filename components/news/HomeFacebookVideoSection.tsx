@@ -109,14 +109,17 @@ export default function HomeFacebookVideoSection({
               {/* Thumbnail with Play Overlay */}
               <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded bg-black mb-2.5">
                 {thumbSrc ? (
-                  <Image
+                  <img
                     src={thumbSrc}
                     alt={vid.title}
-                    fill
-                    unoptimized
-                    sizes="(max-width: 768px) 100vw, 33vw"
                     onError={() => handleThumbnailError(vid)}
-                    className="object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
+                    onLoad={(e) => {
+                      const img = e.currentTarget;
+                      if (img.naturalWidth === 120 && img.naturalHeight === 90) {
+                        handleThumbnailError(vid);
+                      }
+                    }}
+                    className="w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
                   />
                 ) : (
                   <div className="w-full h-full bg-gray-900 flex items-center justify-center text-gray-500">
@@ -180,24 +183,6 @@ export default function HomeFacebookVideoSection({
             );
           })}
         </div>
-      )}
-
-      {/* Official Facebook Video Page CTA Banner (Shown when videos are present) */}
-      {videos.length > 0 && (
-        <a
-          href={facebookPageUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full py-2.5 px-3 rounded bg-[#1877F2]/15 hover:bg-[#1877F2]/25 border border-[#1877F2]/40 text-blue-200 hover:text-white text-xs font-bold transition-all flex items-center justify-between group"
-        >
-          <span className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-[#1877F2] text-white flex items-center justify-center text-xs font-black">
-              f
-            </span>
-            <span>ফেসবুক পেজে আরও ভিডিও ও লাইভ সম্প্রচার দেখুন</span>
-          </span>
-          <ExternalLink className="w-3.5 h-3.5 text-blue-300 group-hover:translate-x-0.5 transition-transform" />
-        </a>
       )}
 
       {/* Interactive Video Player Modal */}

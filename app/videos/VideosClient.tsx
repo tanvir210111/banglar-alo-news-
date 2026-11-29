@@ -212,14 +212,17 @@ export default function VideosClient({ videos }: VideosClientProps) {
               {/* Thumbnail */}
               <div className="relative aspect-[16/9] w-full bg-gray-900 overflow-hidden">
                 {thumbSrc ? (
-                  <Image
+                  <img
                     src={thumbSrc}
                     alt={vid.title}
-                    fill
-                    unoptimized
-                    sizes="(max-width: 768px) 100vw, 33vw"
                     onError={() => handleThumbnailError(vid)}
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
+                    onLoad={(e) => {
+                      const img = e.currentTarget;
+                      if (img.naturalWidth === 120 && img.naturalHeight === 90) {
+                        handleThumbnailError(vid);
+                      }
+                    }}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
                   <div className="w-full h-full bg-gray-900 flex items-center justify-center text-gray-500">

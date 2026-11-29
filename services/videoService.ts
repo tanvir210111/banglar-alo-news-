@@ -50,16 +50,22 @@ export async function getAllVideoItems(): Promise<VideoItem[]> {
 
       const mapped: VideoItem[] = valid.map((v) => {
         const videoUrl = v.videoUrl || v.facebookLink || v.youtubeLink || "";
+        const rawThumb =
+          typeof v.featuredImage === "string"
+            ? v.featuredImage
+            : v.featuredImage?.url || v.thumbnail || "";
+        const ytId = extractYouTubeId(videoUrl);
+        const thumbnail =
+          ytId && (!rawThumb || rawThumb.includes("maxresdefault.jpg"))
+            ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`
+            : rawThumb;
         return {
           id: String(v.id || v._id),
           title: v.title,
           slug: v.slug || `video-${v.id || v._id}`,
           videoUrl,
           platform: v.platform || detectVideoPlatform(videoUrl),
-          thumbnail:
-            typeof v.featuredImage === "string"
-              ? v.featuredImage
-              : v.featuredImage?.url || v.thumbnail || "",
+          thumbnail,
           duration: v.duration || "ভিডিও",
           category: v.category?.name || v.category || "ভিডিও",
           views: v.viewsCount ?? v.views ?? 0,
