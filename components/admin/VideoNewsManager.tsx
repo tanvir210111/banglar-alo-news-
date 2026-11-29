@@ -27,6 +27,7 @@ import {
   updateVideoNews,
   deleteVideoNews,
   fetchVideoMeta,
+  detectVideoPlatform,
   INITIAL_VIDEOS,
 } from "@/services/videoService";
 
@@ -44,10 +45,7 @@ export default function VideoNewsManager() {
   const [formData, setFormData] = useState({
     title: "",
     videoUrl: "",
-    thumbnail: "",
     category: "ভিডিও সংবাদ",
-    duration: "০২:৩০",
-    views: 1250,
     summary: "",
   });
 
@@ -79,10 +77,7 @@ export default function VideoNewsManager() {
     setFormData({
       title: "",
       videoUrl: "",
-      thumbnail: "",
       category: "ভিডিও সংবাদ",
-      duration: "০২:৩০",
-      views: Math.floor(Math.random() * 2000) + 500,
       summary: "",
     });
     setShowModal(true);
@@ -94,45 +89,22 @@ export default function VideoNewsManager() {
     setFormData({
       title: v.title,
       videoUrl: v.videoUrl,
-      thumbnail: v.thumbnail || "",
       category: v.category || "ভিডিও সংবাদ",
-      duration: v.duration || "০২:৩০",
-      views: v.views || 1000,
       summary: v.summary || "",
     });
     setShowModal(true);
   };
 
-  // Auto-detect thumbnail or platform, and fetch meta
+  // Auto-fetch metadata when a valid Facebook or YouTube URL is entered
   const handleUrlChange = async (url: string) => {
-    let thumbnail = formData.thumbnail;
-    // If YouTube URL, extract standard maxresdefault thumbnail
-    if (url.includes("youtube.com/watch?v=")) {
-      const vidId = url.split("v=")[1]?.split("&")[0];
-      if (vidId && !thumbnail) {
-        thumbnail = `https://img.youtube.com/vi/${vidId}/maxresdefault.jpg`;
-      }
-    } else if (url.includes("youtu.be/")) {
-      const vidId = url.split("youtu.be/")[1]?.split("?")[0];
-      if (vidId && !thumbnail) {
-        thumbnail = `https://img.youtube.com/vi/${vidId}/maxresdefault.jpg`;
-      }
-    } else if (url.includes("facebook.com") && !thumbnail) {
-      thumbnail = "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&q=80";
-    }
-
     setFormData((prev) => ({
       ...prev,
       videoUrl: url,
-      thumbnail,
     }));
 
-    // Auto-fetch metadata if complete valid URL
     const cleanUrl = url.trim();
-    if (
-      cleanUrl.length > 15 &&
-      (cleanUrl.includes("youtube.com") || cleanUrl.includes("youtu.be") || cleanUrl.includes("facebook.com"))
-    ) {
+    const platform = detectVideoPlatform(cleanUrl);
+    if (cleanUrl.length > 15 && platform) {
       setFetchingMeta(true);
       try {
         const meta = await fetchVideoMeta(cleanUrl);
@@ -140,10 +112,7 @@ export default function VideoNewsManager() {
           setFormData((prev) => ({
             ...prev,
             title: prev.title.trim() ? prev.title : meta.title || prev.title,
-            thumbnail: prev.thumbnail.trim() ? prev.thumbnail : meta.thumbnail || prev.thumbnail,
-            duration: prev.duration && prev.duration !== "০২:৩০" ? prev.duration : meta.duration || "০২:৩০",
             summary: prev.summary.trim() ? prev.summary : meta.summary || prev.summary,
-            views: prev.views > 0 ? prev.views : meta.viewsCount || 500,
           }));
         }
       } catch {}
@@ -158,49 +127,50 @@ export default function VideoNewsManager() {
     e.preventDefault();
     if (!formData.title.trim() || !formData.videoUrl.trim()) return;
 
+    const cleanUrl = formData.videoUrl.trim();
+    const detectedPlatform = detectVideoPlatform(cleanUrl);
+
     setSubmitting(true);
+    setErrorMessage("");
     try {
       if (editingVideo) {
         const ok = await updateVideoNews(editingVideo.id, {
           title: formData.title.trim(),
-          videoUrl: formData.videoUrl.trim(),
-          thumbnail: formData.thumbnail.trim(),
+          videoUrl: cleanUrl,
+          platform: detectedPlatform,
           category: formData.category,
-          duration: formData.duration || "ভিডিও",
-          views: Number(formData.views) || 0,
           summary: formData.summary.trim() || formData.title.trim(),
         });
         if (ok) {
           setSuccessMessage("ভিডিও সফলভাবে আপডেট করা হয়েছে!");
         } else {
-          setSuccessMessage("ভিডিও আপডেট সফলভাবে সংরক্ষিত হয়েছে।");
+          setErrorMessage("ভিডিও আপডেট করা সম্ভব হয়নি।");
         }
       } else {
         const res = await createVideoNews({
           title: formData.title.trim(),
-          videoUrl: formData.videoUrl.trim(),
-          thumbnail: formData.thumbnail.trim(),
+          videoUrl: cleanUrl,
+          platform: detectedPlatform,
           category: formData.category,
-          duration: formData.duration || "০২:৩০",
-          views: Number(formData.views) || 500,
           summary: formData.summary.trim() || formData.title.trim(),
         });
         if (res) {
           setSuccessMessage("নতুন ভিডিও সফলভাবে যুক্ত করা হয়েছে!");
         } else {
-          setSuccessMessage("ভিডিও যোগ করা হয়েছে!");
+          setErrorMessage("ভিডিও যোগ করা সম্ভব হয়নি।");
         }
       }
 
       await loadVideos();
       setShowModal(false);
-      setTimeout(() => setSuccessMessage(""), 4000);
+      setTimeout(() => {
+        setSuccessMessage("");
+        setErrorMessage("");
+      }, 4000);
     } catch (err) {
       console.error("Save video error:", err);
-      setSuccessMessage("ভিডিও সংরক্ষণ সম্পন্ন হয়েছে।");
-      await loadVideos();
-      setShowModal(false);
-      setTimeout(() => setSuccessMessage(""), 4000);
+      setErrorMessage("ভিডিও সংরক্ষণ করতে সমস্যা হয়েছে।");
+      setTimeout(() => setErrorMessage(""), 4000);
     } finally {
       setSubmitting(false);
     }
@@ -258,19 +228,20 @@ export default function VideoNewsManager() {
 
   // Filtered
   const filteredVideos = videos.filter((v) => {
+    const platform = v.platform || detectVideoPlatform(v.videoUrl);
     const matchesSearch =
       v.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       v.category?.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory =
       categoryFilter === "all" ||
       v.category === categoryFilter ||
-      (categoryFilter === "facebook" && v.videoUrl.includes("facebook.com")) ||
-      (categoryFilter === "youtube" && (v.videoUrl.includes("youtube.com") || v.videoUrl.includes("youtu.be")));
+      (categoryFilter === "facebook" && platform === "facebook") ||
+      (categoryFilter === "youtube" && platform === "youtube");
     return matchesSearch && matchesCategory;
   });
 
-  const fbCount = videos.filter((v) => v.videoUrl.includes("facebook.com")).length;
-  const ytCount = videos.filter((v) => v.videoUrl.includes("youtube.com") || v.videoUrl.includes("youtu.be")).length;
+  const fbCount = videos.filter((v) => (v.platform || detectVideoPlatform(v.videoUrl)) === "facebook").length;
+  const ytCount = videos.filter((v) => (v.platform || detectVideoPlatform(v.videoUrl)) === "youtube").length;
 
   return (
     <div className="space-y-6">
@@ -403,8 +374,9 @@ export default function VideoNewsManager() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredVideos.map((video) => {
-            const isFb = video.videoUrl.includes("facebook.com");
-            const isYt = video.videoUrl.includes("youtube.com") || video.videoUrl.includes("youtu.be");
+            const platform = video.platform || detectVideoPlatform(video.videoUrl);
+            const isFb = platform === "facebook";
+            const isYt = platform === "youtube";
 
             return (
               <div
@@ -587,52 +559,33 @@ export default function VideoNewsManager() {
                   className="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30 focus:border-[#1877F2]"
                 />
                 <p className="text-[11px] text-gray-400 mt-1">
-                  💡 ফেসবুক পেজের ভিডিও, রিলস লিংক কিংবা ইউটিউব লিংক এখানে পেস্ট করলে স্বয়ংক্রিয়ভাবে তথ্য যুক্ত হবে।
+                  💡 ফেসবুক পেজের ভিডিও, রিলস লিংক কিংবা ইউটিউব লিংক এখানে পেস্ট করলে প্ল্যাটফর্ম, থাম্বনেইল ও সময়কাল স্বয়ংক্রিয়ভাবে যুক্ত হবে।
                 </p>
+                {detectVideoPlatform(formData.videoUrl) && (
+                  <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#1877F2] border border-blue-100">
+                    <span>শনাক্তকৃত প্ল্যাটফর্ম:</span>
+                    <span className="uppercase">
+                      {detectVideoPlatform(formData.videoUrl) === "facebook" ? "Facebook" : "YouTube"}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Category & Duration */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">ক্যাটাগরি</label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
-                  >
-                    <option value="ভিডিও সংবাদ">ভিডিও সংবাদ</option>
-                    <option value="টকশো">টকশো</option>
-                    <option value="বিশেষ প্রতিবেদন">বিশেষ প্রতিবেদন</option>
-                    <option value="জাতীয়">জাতীয়</option>
-                    <option value="সারাদেশ">সারাদেশ</option>
-                    <option value="লাইভ">লাইভ</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">সময়কাল (Duration)</label>
-                  <input
-                    type="text"
-                    placeholder="যেমন: ০৩:১৫"
-                    value={formData.duration}
-                    onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                    className="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
-                  />
-                </div>
-              </div>
-
-              {/* Thumbnail URL */}
+              {/* Category */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  থাম্বনেইল ইমেজ URL (ঐচ্ছিক)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/... বা খালি রাখুন"
-                  value={formData.thumbnail}
-                  onChange={(e) => setFormData({ ...formData, thumbnail: e.target.value })}
-                  className="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
-                />
+                <label className="block text-xs font-bold text-gray-700 mb-1">ক্যাটাগরি</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full text-xs sm:text-sm p-2.5 rounded-xl border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
+                >
+                  <option value="ভিডিও সংবাদ">ভিডিও সংবাদ</option>
+                  <option value="টকশো">টকশো</option>
+                  <option value="বিশেষ প্রতিবেদন">বিশেষ প্রতিবেদন</option>
+                  <option value="জাতীয়">জাতীয়</option>
+                  <option value="সারাদেশ">সারাদেশ</option>
+                  <option value="লাইভ">লাইভ</option>
+                </select>
               </div>
 
               {/* Summary / Description */}
@@ -694,7 +647,7 @@ export default function VideoNewsManager() {
               </button>
             </div>
             <div className="relative aspect-[16/9] w-full bg-black">
-              {previewVideo.videoUrl.includes("facebook.com") ? (
+              {(previewVideo.platform || detectVideoPlatform(previewVideo.videoUrl)) === "facebook" ? (
                 <iframe
                   src={`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
                     previewVideo.videoUrl
@@ -706,7 +659,7 @@ export default function VideoNewsManager() {
                   allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
                   className="w-full h-full"
                 />
-              ) : previewVideo.videoUrl.includes("youtube.com") || previewVideo.videoUrl.includes("youtu.be") ? (
+              ) : (previewVideo.platform || detectVideoPlatform(previewVideo.videoUrl)) === "youtube" ? (
                 <iframe
                   src={`https://www.youtube.com/embed/${
                     previewVideo.videoUrl.split("v=")[1]?.split("&")[0] ||
