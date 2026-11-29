@@ -23,38 +23,36 @@ export async function getAllVideoItems(): Promise<VideoItem[]> {
   // 1. Try backend API first (/videos or /news/videos)
   try {
     const res = await api.get<any[]>("/videos?limit=50&sortBy=createdAt&sortOrder=desc");
-    if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+    if (res?.success && Array.isArray(res.data)) {
       const valid = res.data.filter((v) => {
         const url = v.videoUrl || v.youtubeLink || v.facebookLink || "";
         return url && !url.includes("ABCDE") && url.trim().length > 5;
       });
 
-      if (valid.length > 0) {
-        const mapped: VideoItem[] = valid.map((v) => ({
-          id: String(v.id || v._id),
-          title: v.title,
-          slug: v.slug || `video-${v.id || v._id}`,
-          videoUrl: v.videoUrl || v.facebookLink || v.youtubeLink || "",
-          thumbnail:
-            typeof v.featuredImage === "string"
-              ? v.featuredImage
-              : v.featuredImage?.url || v.thumbnail || "",
-          duration: v.duration || "ভিডিও",
-          category: v.category?.name || v.category || "ভিডিও",
-          views: v.viewsCount ?? v.views ?? 0,
-          date: v.createdAt ? formatToBengaliDate(v.createdAt) : (v.publishedDate ? formatToBengaliDate(v.publishedDate) : "আজ"),
-          summary: v.summary || v.title,
-        }));
+      const mapped: VideoItem[] = valid.map((v) => ({
+        id: String(v.id || v._id),
+        title: v.title,
+        slug: v.slug || `video-${v.id || v._id}`,
+        videoUrl: v.videoUrl || v.facebookLink || v.youtubeLink || "",
+        thumbnail:
+          typeof v.featuredImage === "string"
+            ? v.featuredImage
+            : v.featuredImage?.url || v.thumbnail || "",
+        duration: v.duration || "ভিডিও",
+        category: v.category?.name || v.category || "ভিডিও",
+        views: v.viewsCount ?? v.views ?? 0,
+        date: v.createdAt ? formatToBengaliDate(v.createdAt) : (v.publishedDate ? formatToBengaliDate(v.publishedDate) : "আজ"),
+        summary: v.summary || v.title,
+      }));
 
-        // Keep localStorage cache in sync with latest backend data
-        if (typeof window !== "undefined") {
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
-          } catch {}
-        }
-
-        return mapped;
+      // Keep localStorage cache in sync with latest backend data (including empty list)
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+        } catch {}
       }
+
+      return mapped;
     }
   } catch (err) {
     console.warn("Failed to fetch videos from backend:", err);
@@ -147,34 +145,36 @@ export async function updateVideoNews(id: string, updates: Partial<VideoItem>): 
   return false;
 }
 
-export async function deleteVideoNews(id: string): Promise<boolean> {
-  // 1. Immediately remove from local storage cache
-  if (typeof window !== "undefined") {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          const updated = parsed.filter((v: any) => v.id !== id);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        }
-      }
-    } catch {}
-  }
-
-  // 2. Call backend delete endpoint
+export async function deleteVideoNews(id: string): Promise<{ success: boolean; message?: string }> {
   try {
     const res = await api.delete(`/videos/${id}`);
-    notifyVideoUpdate();
     if (res?.success) {
-      return true;
+      if (typeof window !== "undefined") {
+        try {
+          const stored = localStorage.getItem(STORAGE_KEY);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) {
+              const updated = parsed.filter((v: any) => v.id !== id);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+            }
+          }
+        } catch {}
+      }
+      notifyVideoUpdate();
+      return { success: true, message: res.message };
     }
-  } catch (err) {
+    return {
+      success: false,
+      message: res?.message || "ভিডিওটি মুছে ফেলা সম্ভব হয়নি।",
+    };
+  } catch (err: any) {
     console.warn("Failed to delete video news:", err);
+    return {
+      success: false,
+      message: err?.message || "ভিডিওটি মুছে ফেলা সম্ভব হয়নি।",
+    };
   }
-
-  notifyVideoUpdate();
-  return true;
 }
 
 export async function fetchVideoMeta(url: string): Promise<{

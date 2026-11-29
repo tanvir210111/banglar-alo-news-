@@ -54,6 +54,7 @@ export default function VideoNewsManager() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewVideo, setPreviewVideo] = useState<VideoItem | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   // Load videos
   const loadVideos = async () => {
@@ -208,23 +209,43 @@ export default function VideoNewsManager() {
   // Delete Video
   const handleDelete = async (id: string) => {
     if (!confirm("আপনি কি নিশ্চিত এই ভিডিও সংবাদটি মুছে ফেলতে চান?")) return;
-    setVideos((prev) => prev.filter((v) => v.id !== id));
-    await deleteVideoNews(id);
-    await loadVideos();
-    setSuccessMessage("ভিডিওটি মুছে ফেলা হয়েছে।");
-    setTimeout(() => setSuccessMessage(""), 3000);
+    setErrorMessage("");
+    setSuccessMessage("");
+    const result = await deleteVideoNews(id);
+    if (result.success) {
+      setVideos((prev) => prev.filter((v) => v.id !== id));
+      await loadVideos();
+      setSuccessMessage("ভিডিওটি মুছে ফেলা হয়েছে।");
+      setTimeout(() => setSuccessMessage(""), 3000);
+    } else {
+      setErrorMessage(result.message || "ভিডিওটি মুছে ফেলা সম্ভব হয়নি।");
+      setTimeout(() => setErrorMessage(""), 5000);
+    }
   };
 
   // Clear all videos
   const handleClearAll = async () => {
     if (confirm("আপনি কি নিশ্চিত সব ভিডিও মুছে ফেলতে চান?")) {
       setLoading(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      let failedCount = 0;
+      let lastError = "";
       for (const v of videos) {
-        await deleteVideoNews(v.id);
+        const result = await deleteVideoNews(v.id);
+        if (!result.success) {
+          failedCount++;
+          lastError = result.message || lastError;
+        }
       }
       await loadVideos();
-      setSuccessMessage("সব ভিডিও সফলভাবে মুছে ফেলা হয়েছে।");
-      setTimeout(() => setSuccessMessage(""), 3000);
+      if (failedCount === 0) {
+        setSuccessMessage("সব ভিডিও সফলভাবে মুছে ফেলা হয়েছে।");
+        setTimeout(() => setSuccessMessage(""), 3000);
+      } else {
+        setErrorMessage(lastError || `${failedCount}টি ভিডিও মুছে ফেলা সম্ভব হয়নি।`);
+        setTimeout(() => setErrorMessage(""), 5000);
+      }
     }
   };
 
@@ -317,11 +338,16 @@ export default function VideoNewsManager() {
         </div>
       </div>
 
-      {/* Success Notification Alert */}
+      {/* Success / Error Notification Alerts */}
       {successMessage && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{successMessage}</span>
+        </div>
+      )}
+      {errorMessage && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-bold flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+          <span>{errorMessage}</span>
         </div>
       )}
 

@@ -114,14 +114,18 @@ async function proxyHandler(
     headers.set("connection", "keep-alive");
 
     const hasBody = req.method !== "GET" && req.method !== "HEAD";
-    const body = hasBody ? await req.arrayBuffer() : undefined;
+    const rawBody = hasBody ? await req.arrayBuffer() : undefined;
+    const body = rawBody && rawBody.byteLength > 0 ? rawBody : undefined;
+    if (!body) {
+      headers.delete("content-type");
+    }
 
     const upstreamRes = await fetch(targetUrl, {
       method: req.method,
       headers,
       body,
       // @ts-ignore
-      duplex: hasBody ? "half" : undefined,
+      duplex: body ? "half" : undefined,
     });
 
     const responseBody = await upstreamRes.arrayBuffer();

@@ -432,10 +432,10 @@ function ArticlesListContent() {
       return;
     }
     if (!confirm("আপনি কি নিশ্চিত এই নিউজটি ডিলিট করতে চান?")) return;
-    const isMongoId = /^[0-9a-fA-F]{24}$/.test(id);
+    const isLocalOnlyId = id.startsWith("demo-") || id.startsWith("local-");
 
     try {
-      if (isMongoId) {
+      if (!isLocalOnlyId) {
         const res = await api.delete(`/news/${id}`);
         if (res?.success) {
           broadcastNewsUpdate();
