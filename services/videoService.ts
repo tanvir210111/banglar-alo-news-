@@ -19,17 +19,6 @@ function notifyVideoUpdate() {
   }
 }
 
-export function detectVideoPlatform(url: string): "facebook" | "youtube" | undefined {
-  const lower = (url || "").toLowerCase();
-  if (lower.includes("facebook.com") || lower.includes("fb.watch") || lower.includes("fb.com")) {
-    return "facebook";
-  }
-  if (lower.includes("youtube.com") || lower.includes("youtu.be")) {
-    return "youtube";
-  }
-  return undefined;
-}
-
 export async function getAllVideoItems(): Promise<VideoItem[]> {
   // 1. Try backend API first (/videos or /news/videos)
   try {
@@ -40,25 +29,21 @@ export async function getAllVideoItems(): Promise<VideoItem[]> {
         return url && !url.includes("ABCDE") && url.trim().length > 5;
       });
 
-      const mapped: VideoItem[] = valid.map((v) => {
-        const videoUrl = v.videoUrl || v.facebookLink || v.youtubeLink || "";
-        return {
-          id: String(v.id || v._id),
-          title: v.title,
-          slug: v.slug || `video-${v.id || v._id}`,
-          videoUrl,
-          platform: v.platform || detectVideoPlatform(videoUrl),
-          thumbnail:
-            typeof v.featuredImage === "string"
-              ? v.featuredImage
-              : v.featuredImage?.url || v.thumbnail || "",
-          duration: v.duration || "",
-          category: v.category?.name || v.category || "ভিডিও সংবাদ",
-          views: v.viewsCount ?? v.views ?? 0,
-          date: v.createdAt ? formatToBengaliDate(v.createdAt) : (v.publishedDate ? formatToBengaliDate(v.publishedDate) : ""),
-          summary: v.summary || v.title,
-        };
-      });
+      const mapped: VideoItem[] = valid.map((v) => ({
+        id: String(v.id || v._id),
+        title: v.title,
+        slug: v.slug || `video-${v.id || v._id}`,
+        videoUrl: v.videoUrl || v.facebookLink || v.youtubeLink || "",
+        thumbnail:
+          typeof v.featuredImage === "string"
+            ? v.featuredImage
+            : v.featuredImage?.url || v.thumbnail || "",
+        duration: v.duration || "ভিডিও",
+        category: v.category?.name || v.category || "ভিডিও",
+        views: v.viewsCount ?? v.views ?? 0,
+        date: v.createdAt ? formatToBengaliDate(v.createdAt) : (v.publishedDate ? formatToBengaliDate(v.publishedDate) : "আজ"),
+        summary: v.summary || v.title,
+      }));
 
       // Keep localStorage cache in sync with latest backend data (including empty list)
       if (typeof window !== "undefined") {
@@ -108,7 +93,6 @@ export async function saveVideoItems(videos: VideoItem[]): Promise<boolean> {
 export async function createVideoNews(video: {
   title: string;
   videoUrl: string;
-  platform?: string;
   thumbnail?: string;
   category?: string;
   duration?: string;
@@ -117,19 +101,16 @@ export async function createVideoNews(video: {
   isFeatured?: boolean;
 }): Promise<any> {
   try {
-    const cleanUrl = video.videoUrl.trim();
-    const detectedPlatform = video.platform || detectVideoPlatform(cleanUrl);
-    const payload: Record<string, any> = {
+    const payload = {
       title: video.title.trim(),
-      videoUrl: cleanUrl,
+      videoUrl: video.videoUrl.trim(),
+      thumbnail: video.thumbnail?.trim() || "",
       category: video.category || "ভিডিও সংবাদ",
+      duration: video.duration || "০২:৩০",
       summary: video.summary?.trim() || "",
+      viewsCount: typeof video.views === "number" ? video.views : 0,
       isFeatured: video.isFeatured ?? false,
     };
-    if (detectedPlatform) payload.platform = detectedPlatform;
-    if (video.thumbnail?.trim()) payload.thumbnail = video.thumbnail.trim();
-    if (video.duration?.trim()) payload.duration = video.duration.trim();
-    if (typeof video.views === "number" && video.views > 0) payload.viewsCount = video.views;
 
     const res = await api.post("/videos", payload);
     if (res?.success) {
@@ -146,16 +127,12 @@ export async function updateVideoNews(id: string, updates: Partial<VideoItem>): 
   try {
     const payload: any = {};
     if (updates.title !== undefined) payload.title = updates.title;
-    if (updates.videoUrl !== undefined) {
-      payload.videoUrl = updates.videoUrl;
-      const detectedPlatform = updates.platform || detectVideoPlatform(updates.videoUrl);
-      if (detectedPlatform) payload.platform = detectedPlatform;
-    }
-    if (updates.thumbnail !== undefined && updates.thumbnail.trim()) payload.thumbnail = updates.thumbnail;
+    if (updates.videoUrl !== undefined) payload.videoUrl = updates.videoUrl;
+    if (updates.thumbnail !== undefined) payload.thumbnail = updates.thumbnail;
     if (updates.category !== undefined) payload.category = updates.category;
-    if (updates.duration !== undefined && updates.duration.trim()) payload.duration = updates.duration;
+    if (updates.duration !== undefined) payload.duration = updates.duration;
     if (updates.summary !== undefined) payload.summary = updates.summary;
-    if (updates.views !== undefined && updates.views > 0) payload.viewsCount = updates.views;
+    if (updates.views !== undefined) payload.viewsCount = updates.views;
 
     const res = await api.put(`/videos/${id}`, payload);
     if (res?.success) {
