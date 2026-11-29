@@ -125,6 +125,7 @@ export interface VideoItem {
   titleEn?: string;
   slug: string;
   videoUrl: string;
+  platform?: string;
   thumbnail: string;
   duration: string;
   category: string;

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Play, Eye, ExternalLink, X, Clock } from "lucide-react";
 import { VideoItem } from "@/types/news";
 import { useLanguage } from "@/context/LanguageContext";
+import { detectVideoPlatform, extractYouTubeId } from "@/services/videoService";
 
 interface Props {
   videos: VideoItem[];
@@ -17,6 +18,27 @@ export default function HomeFacebookVideoSection({
 }: Props) {
   const { isBn } = useLanguage();
   const [activeVideo, setActiveVideo] = useState<VideoItem | null>(null);
+  const [thumbFallbacks, setThumbFallbacks] = useState<Record<string, string>>({});
+
+  const getThumbnailSrc = (vid: VideoItem) => {
+    if (thumbFallbacks[vid.id] !== undefined) {
+      return thumbFallbacks[vid.id];
+    }
+    return vid.thumbnail || "";
+  };
+
+  const handleThumbnailError = (vid: VideoItem) => {
+    const current = getThumbnailSrc(vid);
+    const ytId = extractYouTubeId(vid.videoUrl);
+    if (ytId) {
+      const hqUrl = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+      if (current !== hqUrl) {
+        setThumbFallbacks((prev) => ({ ...prev, [vid.id]: hqUrl }));
+        return;
+      }
+    }
+    setThumbFallbacks((prev) => ({ ...prev, [vid.id]: "" }));
+  };
 
   // Format views
   const formatViews = (views?: number) => {
@@ -71,20 +93,29 @@ export default function HomeFacebookVideoSection({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {videos.slice(0, 6).map((vid) => (
+          {videos.slice(0, 6).map((vid) => {
+            const platform = vid.platform || detectVideoPlatform(vid.videoUrl);
+            const isYt = platform === "youtube";
+            const thumbSrc = getThumbnailSrc(vid);
+
+            return (
             <div
               key={vid.id}
               onClick={() => setActiveVideo(vid)}
-              className="bg-gray-800/70 hover:bg-gray-800 p-3 rounded border border-gray-700/70 hover:border-[#1877F2]/60 transition-all cursor-pointer group flex flex-col justify-between"
+              className={`bg-gray-800/70 hover:bg-gray-800 p-3 rounded border border-gray-700/70 ${
+                isYt ? "hover:border-[#DC2626]/60" : "hover:border-[#1877F2]/60"
+              } transition-all cursor-pointer group flex flex-col justify-between`}
             >
-              {/* Thumbnail with Facebook Play Overlay */}
+              {/* Thumbnail with Play Overlay */}
               <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded bg-black mb-2.5">
-                {vid.thumbnail ? (
+                {thumbSrc ? (
                   <Image
-                    src={vid.thumbnail}
+                    src={thumbSrc}
                     alt={vid.title}
                     fill
+                    unoptimized
                     sizes="(max-width: 768px) 100vw, 33vw"
+                    onError={() => handleThumbnailError(vid)}
                     className="object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
                   />
                 ) : (
@@ -93,7 +124,11 @@ export default function HomeFacebookVideoSection({
                   </div>
                 )}
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/15 transition-colors flex items-center justify-center">
-                  <div className="w-10 h-10 rounded-full bg-[#1877F2] text-white flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:bg-[#166FE5] transition-all">
+                  <div
+                    className={`w-10 h-10 rounded-full ${
+                      isYt ? "bg-[#DC2626] group-hover:bg-[#B91C1C]" : "bg-[#1877F2] group-hover:bg-[#166FE5]"
+                    } text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-all`}
+                  >
                     <Play className="w-5 h-5 fill-current ml-0.5" />
                   </div>
                 </div>
@@ -108,12 +143,21 @@ export default function HomeFacebookVideoSection({
               <div className="flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#1877F2] bg-[#1877F2]/15 px-1.5 py-0.5 rounded">
-                      <span className="w-3.5 h-3.5 rounded-full bg-[#1877F2] text-white flex items-center justify-center text-[9px] font-black leading-none">
-                        f
+                    {isYt ? (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-red-400 bg-[#DC2626]/15 px-1.5 py-0.5 rounded">
+                        <span className="w-3.5 h-3.5 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[8px] font-black leading-none">
+                          ▶
+                        </span>
+                        <span>{isBn ? "ইউটিউব ভিডিও" : "YouTube Video"}</span>
                       </span>
-                      <span>ফেসবুক ভিডিও</span>
-                    </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#1877F2] bg-[#1877F2]/15 px-1.5 py-0.5 rounded">
+                        <span className="w-3.5 h-3.5 rounded-full bg-[#1877F2] text-white flex items-center justify-center text-[9px] font-black leading-none">
+                          f
+                        </span>
+                        <span>{isBn ? "ফেসবুক ভিডিও" : "Facebook Video"}</span>
+                      </span>
+                    )}
                   </div>
                   <h3 className="text-sm font-bold text-white group-hover:text-blue-300 line-clamp-2 leading-snug transition-colors mb-2">
                     {vid.title}
@@ -133,7 +177,8 @@ export default function HomeFacebookVideoSection({
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -168,9 +213,15 @@ export default function HomeFacebookVideoSection({
             {/* Modal Header */}
             <div className="p-4 bg-[#111827] flex items-center justify-between border-b border-gray-700">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-[#1877F2] text-white flex items-center justify-center text-xs font-black">
-                  f
-                </div>
+                {(activeVideo.platform || detectVideoPlatform(activeVideo.videoUrl)) === "youtube" ? (
+                  <div className="w-6 h-6 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[10px] font-black">
+                    ▶
+                  </div>
+                ) : (
+                  <div className="w-6 h-6 rounded-full bg-[#1877F2] text-white flex items-center justify-center text-xs font-black">
+                    f
+                  </div>
+                )}
                 <h4 className="font-bold text-sm sm:text-base text-white line-clamp-1">
                   {activeVideo.title}
                 </h4>
@@ -186,7 +237,7 @@ export default function HomeFacebookVideoSection({
 
             {/* Video Player Box */}
             <div className="relative aspect-[16/9] w-full bg-black flex items-center justify-center">
-              {activeVideo.videoUrl && activeVideo.videoUrl.includes("facebook.com") ? (
+              {(activeVideo.platform || detectVideoPlatform(activeVideo.videoUrl)) === "facebook" ? (
                 <iframe
                   src={`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
                     activeVideo.videoUrl
@@ -201,9 +252,9 @@ export default function HomeFacebookVideoSection({
                   title={activeVideo.title}
                   className="w-full h-full"
                 />
-              ) : activeVideo.videoUrl && (activeVideo.videoUrl.includes("youtube.com") || activeVideo.videoUrl.includes("youtu.be")) ? (
+              ) : extractYouTubeId(activeVideo.videoUrl) ? (
                 <iframe
-                  src={`https://www.youtube.com/embed/${activeVideo.videoUrl.split("v=")[1]?.split("&")[0] || ""}?autoplay=1`}
+                  src={`https://www.youtube.com/embed/${extractYouTubeId(activeVideo.videoUrl)}?autoplay=1`}
                   width="100%"
                   height="100%"
                   style={{ border: "none" }}
@@ -215,14 +266,14 @@ export default function HomeFacebookVideoSection({
               ) : (
                 <div className="text-center p-6 text-gray-400">
                   <Play className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm">ভিডিওটি ফেসবুকে সরাসরি দেখতে নিচের লিংকে ক্লিক করুন:</p>
+                  <p className="text-sm">ভিডিওটি সরাসরি দেখতে নিচের লিংকে ক্লিক করুন:</p>
                   <a
-                    href={facebookPageUrl}
+                    href={activeVideo.videoUrl || facebookPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 mt-3 px-4 py-1.5 bg-[#1877F2] text-white text-xs font-bold rounded"
                   >
-                    <span>ফেসবুকে দেখুন</span>
+                    <span>ভিডিও দেখুন</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
@@ -238,7 +289,11 @@ export default function HomeFacebookVideoSection({
                 rel="noopener noreferrer"
                 className="text-[#1877F2] hover:underline flex items-center gap-1 font-semibold"
               >
-                <span>মূল ফেসবুক পোস্টে যান</span>
+                <span>
+                  {(activeVideo.platform || detectVideoPlatform(activeVideo.videoUrl)) === "youtube"
+                    ? "মূল ইউটিউব ভিডিও দেখুন"
+                    : "মূল ফেসবুক পোস্টে যান"}
+                </span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
